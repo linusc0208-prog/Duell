@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const OFFLINE = [['snakeio','Schlangen-Arena','🐍'],['holeio','Loch-Arena','🕳️'],['dare','Trau dich','⚖️'],['foo','Wer nimmt den Pot?','💰'],['nerve','Nerven-Crash','📈'],['chaos','Chaos-Duell','🌀'],['percept','Bauchgefühl','🎯'],['stop','Stoppuhr-Duell','⏱️'],['mines','Minen-Duell','💥'],['ships2','Schiffe versenken','🚢'],['rps2','Schere-Stein-Papier','✂️'],['vault','Tresor-Code','🔐'],['circle','Perfekter Kreis','⭕'],['hue','Farbgedächtnis','🎨'],['half','Genau die Mitte','📏'],['dots','Käsekästchen','🔲'],['est','Schätz-Duell','🤔']];
 const ICON = { connect4: '🔴', ttt: '✖️', word: '🔤', bomb: '💣', sumo: '🤼' };
 let token = localStorage.getItem('tok') || '', me = null, balance = 0, cfg = null, ws = null, view = 'lobby', sel = { game: null, stake: null }, M = null, clock = null;
 
@@ -74,7 +75,10 @@ function lobby() {
     <div class="card"><div class="games">${cfg.games.map(g => `<div class="gm ${g.id === sel.game ? 'on' : ''}" data-g="${g.id}"><span class="ic">${ICON[g.id] || '🎮'}</span>${esc(g.name)}</div>`).join('')}</div>
       <div class="stakes">${cfg.stakes.map(s => `<button class="${s === sel.stake ? 'on' : ''}" data-s="${s}">${eur(s).replace(',00', '')}</button>`).join('')}</div>
       <div class="info"><span>Einsatz pro Spieler ${eur(sel.stake)}</span><span>${(cfg.games.find(g => g.id === sel.game) || {}).multi ? `bis ${(cfg.games.find(g => g.id === sel.game) || {}).max} Spieler · Pot bis ${eur(sel.stake * (cfg.games.find(g => g.id === sel.game) || {}).max)}` : 'Pot ' + eur(sel.stake * 2)}</span></div>
-      <button class="btn" id="go" ${balance < sel.stake || blocked || cfg.maintenance ? 'disabled' : ''}>${balance < sel.stake ? 'Zu wenig Guthaben – erst einzahlen' : 'Gegner suchen'}</button></div>`;
+      <button class="btn" id="go" ${balance < sel.stake || blocked || cfg.maintenance ? 'disabled' : ''}>${balance < sel.stake ? 'Zu wenig Guthaben – erst einzahlen' : 'Gegner suchen'}</button></div>
+    <div class="card"><h2 style="margin-top:0">Offline üben</h2><div class="mut small">Diese Spiele gibt es noch nicht online. Du spielst sie gegen den Computer, mit Spielgeld – das zählt nicht für dein Konto.</div>
+      <div class="games off">${OFFLINE.map(([id, n, ic]) => `<a class="gm" href="/ueben.html#g=${id}"><span class="ic">${ic}</span>${n}<span class="offl">Offline</span></a>`).join('')}</div></div>`;
+
   bindHead();
   document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { sel.game = b.dataset.g; lobby(); });
   document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sel.stake = +b.dataset.s; lobby(); });
