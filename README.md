@@ -32,15 +32,28 @@ npm test
 4. Nach 3–5 Minuten läuft die Seite unter `https://duell-….onrender.com`. Die Admin-Ansicht liegt unter `/admin`.
 5. **Updates:** Jede Änderung, die im Repository auf `main` landet, lädt die Seite automatisch neu (2–3 Minuten).
 
-Einschränkungen im kostenlosen Tarif: Nach 15 Minuten ohne Besucher schläft der Server ein. Der erste Aufruf danach dauert etwa eine Minute. **Konten, Guthaben und Duelle gehen bei jedem Neustart und jedem Update verloren**, weil der kostenlose Tarif keine Festplatte hat. Für dauerhafte Daten: Render Starter mit Festplatte (`DB_FILE` auf die Festplatte zeigen lassen) oder eine externe Datenbank wie Supabase (dafür ist ein Umbau auf PostgreSQL nötig).
+Einschränkungen im kostenlosen Tarif: Nach 15 Minuten ohne Besucher schläft der Server ein. Der erste Aufruf danach dauert etwa eine Minute. Ohne `DATABASE_URL` gehen **Konten, Guthaben und Duelle bei jedem Neustart verloren** – deshalb Supabase anschließen (nächster Abschnitt).
+
+## Dauerhafte Datenbank mit Supabase (kostenlos)
+
+Die App nutzt PostgreSQL. Ist die Umgebungsvariable `DATABASE_URL` gesetzt, speichert sie alles dort. Ohne sie läuft ein eingebautes Postgres (PGlite) im Ordner `data/` – gut für lokale Tests.
+
+1. Auf supabase.com ein Projekt anlegen, Region **Frankfurt (eu-central-1)**. Das Datenbank-Passwort notieren.
+2. Im Projekt oben auf **Connect** klicken und unter „Session pooler“ die Verbindungsadresse kopieren. Sie sieht so aus:
+   `postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`
+   `[YOUR-PASSWORD]` durch das Passwort ersetzen (ohne eckige Klammern).
+3. In Render beim Dienst unter **Environment** eine Variable `DATABASE_URL` mit dieser Adresse anlegen und speichern. Render startet neu.
+4. Im Render-Log steht danach `Datenbank: postgres`. Die Tabellen legt die App beim ersten Start selbst an.
+
+Hinweise: Den „Session pooler“ nehmen, nicht „Direct connection“ – Render erreicht die direkte Adresse nicht (nur IPv6). Ein kostenloses Supabase-Projekt pausiert nach 7 Tagen ohne Zugriffe; im Supabase-Dashboard lässt es sich mit einem Klick wieder starten. Backups gibt es im kostenlosen Tarif nicht – vor Echtgeld auf einen bezahlten Tarif wechseln.
 
 ## Auf einen Server bringen
 
-Die App ist ein einzelner Node-Prozess mit einer SQLite-Datei. Am einfachsten geht es mit einem Anbieter, der Docker oder Node direkt ausführt, zum Beispiel Render, Railway, Fly.io oder Hetzner Cloud.
+Die App ist ein einzelner Node-Prozess mit einer PostgreSQL-Datenbank. Am einfachsten geht es mit einem Anbieter, der Docker oder Node direkt ausführt, zum Beispiel Render, Railway, Fly.io oder Hetzner Cloud.
 
 1. Code in ein Git-Repository legen.
 2. Beim Anbieter ein neues Web-Projekt aus dem Repository erstellen. Das `Dockerfile` liegt bei.
-3. Umgebungsvariablen setzen: `ADMIN_PASSWORD` (lang und zufällig). `DB_FILE` muss auf ein **dauerhaftes Laufwerk** zeigen, zum Beispiel `/data/data.sqlite`.
+3. Umgebungsvariablen setzen: `ADMIN_PASSWORD` (lang und zufällig). `DATABASE_URL` auf eine PostgreSQL-Datenbank (z. B. Supabase) setzen.
 4. HTTPS ist bei diesen Anbietern automatisch an. Die App erkennt `https` und nutzt dann `wss` für die Echtzeit-Verbindung.
 
 Wichtig: Nur **eine** Instanz laufen lassen. Warteschlangen und laufende Duelle liegen im Speicher des Prozesses. Für mehrere Server später Redis einbauen.
@@ -87,7 +100,7 @@ Wichtig: Nur **eine** Instanz laufen lassen. Warteschlangen und laufende Duelle 
 ```
 server/
   index.js        HTTP-API (Spieler + Admin) und Start
-  db.js           SQLite-Schema und Einstellungen
+  db.js           PostgreSQL (Supabase) bzw. eingebautes PGlite, Schema, Einstellungen
   wallet.js       Buchführung, Treuhand, Ein-/Auszahlung, Kassenprüfung
   payments.js     Zahlungsanbieter-Schnittstelle (Testanbieter)
   matchmaking.js  WebSocket, Warteschlangen, laufende Duelle, Abrechnung
@@ -109,7 +122,7 @@ Ein neues Spiel braucht eine Datei in `server/games/` mit `create()`, `view(stat
 1. **Rechtliche Freigabe** jedes Spiels durch einen Fachanwalt für Glücksspielrecht.
 2. **Echter Zahlungsanbieter:** eine neue Klasse in `payments.js`. Einzahlungen erst im **Webhook** gutschreiben, nie direkt. Stripe schließt Geschicklichkeitsspiele mit Geldpreisen aus, deshalb einen auf Gaming spezialisierten Anbieter suchen.
 3. **Ausweisprüfung (KYC)** über einen Anbieter wie IDnow oder Veriff. Dessen Ergebnis setzt `age_status = 'verified'`. Bei Echtgeld sollte das vor der ersten Einzahlung passieren, nicht erst vor der Auszahlung.
-4. **PostgreSQL** statt SQLite, mit täglichen Backups. Die Abfragen sind Standard-SQL bis auf `datetime('now')` und `julianday` und lassen sich direkt umstellen.
+4. **Datenbank-Backups:** Supabase auf einen bezahlten Tarif mit täglichen Backups umstellen.
 5. **Admin-Zugang** mit eigenen Konten, Zwei-Faktor-Anmeldung und Rollen (Support, Finanzen) statt einem gemeinsamen Passwort.
 6. **Limits nach Vorschrift:** Erhöhungen eines Einzahlungslimits erst nach 7 Tagen wirksam. Im Prototyp gelten sie sofort, werden aber protokolliert.
 7. **Rechtstexte:** AGB mit Gebühr und Regeln je Spiel, Datenschutz und Impressum.

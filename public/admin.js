@@ -3,7 +3,8 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const signed = c => `<span class="${c > 0 ? 'pos' : c < 0 ? 'neg' : 'mut'}">${c > 0 ? '+' : ''}${eur(c)}</span>`;
-const dt = s => s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
+const D = s => new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : String(s).replace(' ', 'T') + 'Z');
+const dt = s => s ? D(s).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
 const GAME = { connect4: 'Vier gewinnt', ttt: 'Tic-Tac-Toe', word: 'Wort-Duell', bomb: 'Bombe weitergeben', sumo: 'Sumo-Ring' };
 const RES = { p1: 'Spieler 1', p2: 'Spieler 2', draw: 'Unentschieden', aborted: 'Abgebrochen' };
 const AGE = { unverified: ['Ungeprüft', 'bad'], self_declared: ['Selbst angegeben', 'warn'], verified: ['Geprüft', 'ok'], rejected: ['Abgelehnt', 'bad'] };
@@ -186,7 +187,7 @@ async function openMatch(id) {
   drawer(`<h1>Duell #${m.id}</h1><div class="sub">${GAME[m.game]} · ${dt(m.started_at)}</div>
     <dl class="dl">${m.players > 2 ? `<dt>Spieler</dt><dd>${d.players.map(p => `${p.place ? p.place + '. ' : ''}${p.is_bot ? esc(p.username) + ' <span class="pill">Bot</span>' : `<a data-u="${p.id}">${esc(p.username)}</a>`} ${signed(p.net)}`).join('<br>')}</dd>` : `<dt>Spieler 1</dt><dd><a data-u="${m.p1}">${esc(m.p1n)}</a> <span class="mut">${esc(m.ip1 || '')}</span></dd><dt>Spieler 2</dt><dd><a data-u="${m.p2}">${esc(m.p2n)}</a> <span class="mut">${esc(m.ip2 || '')}</span>${m.ip1 && m.ip1 === m.ip2 ? ' <span class="pill bad">gleiche IP</span>' : ''}</dd>`}
     <dt>Einsatz</dt><dd>${eur(m.stake)} je Spieler · Pot ${eur(m.stake * (m.players || 2))}</dd><dt>Ergebnis</dt><dd>${m.status === 'running' ? pill(['Läuft', 'acc']) : `${RES[m.result] || '–'}${m.winner ? ' – ' + esc(m.winner === m.p1 ? m.p1n : m.p2n) + ' gewinnt' : ''} · ${esc(m.reason || '')}`}</dd>
-    <dt>Gebühr</dt><dd>${eur(m.fee)}</dd><dt>Dauer</dt><dd>${m.ended_at ? Math.round((new Date(m.ended_at + 'Z') - new Date(m.started_at + 'Z')) / 1000) + ' s' : 'läuft'}</dd></dl>
+    <dt>Gebühr</dt><dd>${eur(m.fee)}</dd><dt>Dauer</dt><dd>${m.ended_at ? Math.round((D(m.ended_at) - D(m.started_at)) / 1000) + ' s' : 'läuft'}</dd></dl>
     ${m.status === 'running' ? `<button class="btn d" id="ab">Duell abbrechen (Einsätze zurück)</button>` : ''}
     ${d.flags.length ? `<h2>Meldungen</h2>${d.flags.map(f => `<div>${pill([f.severity, SEV[f.severity]])} <b>${esc(f.kind)}</b> – ${esc(f.detail)}</div>`).join('')}` : ''}
     <h2>Zugverlauf (${m.moves.length} Züge)</h2><div class="moves">${esc(mv) || 'Keine Züge'}</div>

@@ -4,7 +4,7 @@ services:
   - type: web
     name: duell
     runtime: node
-    plan: free            # kostenlos: schläft nach 15 Min., Daten gehen bei Neustart verloren
+    plan: free            # kostenlos: schläft nach 15 Min. ein
     region: frankfurt
     buildCommand: npm ci
     startCommand: npm start
@@ -15,3 +15,5 @@ services:
         value: "22"
       - key: ADMIN_PASSWORD
         sync: false       # Render fragt beim Einrichten danach – nicht ins Repository schreiben
+      - key: DATABASE_URL
+        sync: false       # Supabase-Adresse (Session pooler) – nur in Render eintragen, nie ins Repository

@@ -2,6 +2,7 @@
 let MX = { raf: 0, sendT: 0, last: null };
 
 function multiView() {
+  leaveLobby();
   view = 'game'; stopMulti();
   const pot = M.stake * M.players.length;
   $('#app').innerHTML = head() + `<div class="mtop"><div><b>${esc(M.gameName)}</b><div class="mut small">${M.players.length} Spieler${M.players.some(p => p.bot) ? ' · ' + M.players.filter(p => p.bot).length + ' Demo-Bots' : ''}</div></div><div class="pot" style="margin:0">Pot ${eur(pot)}</div></div>

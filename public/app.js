@@ -2,8 +2,7 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-const OFFLINE = [['snakeio','Schlangen-Arena','🐍'],['holeio','Loch-Arena','🕳️'],['dare','Trau dich','⚖️'],['foo','Wer nimmt den Pot?','💰'],['nerve','Nerven-Crash','📈'],['chaos','Chaos-Duell','🌀'],['percept','Bauchgefühl','🎯'],['stop','Stoppuhr-Duell','⏱️'],['mines','Minen-Duell','💥'],['ships2','Schiffe versenken','🚢'],['rps2','Schere-Stein-Papier','✂️'],['vault','Tresor-Code','🔐'],['circle','Perfekter Kreis','⭕'],['hue','Farbgedächtnis','🎨'],['half','Genau die Mitte','📏'],['dots','Käsekästchen','🔲'],['est','Schätz-Duell','🤔']];
-const ICON = { connect4: '🔴', ttt: '✖️', word: '🔤', bomb: '💣', sumo: '🤼' };
+const OFFLINE = ['snakeio','holeio','dare','foo','nerve','chaos','percept','stop','mines','ships2','rps2','vault','circle','hue','half','dots','est'];
 let token = localStorage.getItem('tok') || '', me = null, balance = 0, cfg = null, ws = null, view = 'lobby', sel = { game: null, stake: null }, M = null, clock = null;
 
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2800); };
@@ -19,6 +18,7 @@ const setBal = b => { balance = b; if ($('#balv')) $('#balv').textContent = eur(
 
 // ---------- Anmeldung ----------
 function authView(mode = 'login') {
+  leaveLobby();
   $('#app').innerHTML = head() + `<div class="card"><div class="tabs"><button class="${mode === 'login' ? 'on' : ''}" data-m="login">Anmelden</button><button class="${mode === 'reg' ? 'on' : ''}" data-m="reg">Registrieren</button></div>
     <form id="af">
       <input type="text" id="un" placeholder="Name" autocomplete="username" required>
@@ -65,26 +65,60 @@ async function boot() {
   try { cfg = await api('/api/config'); const r = await api('/api/me'); me = r.user; setBal(r.balance); } catch (e) { return authView(); }
   if (!ws) connect(); lobby();
 }
-function lobby() {
+// Liga aus der Elo-Zahl
+const LEAGUE = e => e >= 1400 ? ['Diamant', '#7fe3ff'] : e >= 1250 ? ['Platin', '#c9d6e3'] : e >= 1100 ? ['Gold', '#ffc54d'] : e >= 950 ? ['Silber', '#b8c4cf'] : ['Bronze', '#d79a62'];
+const HERO_SVG = '<svg viewBox="0 0 300 200" aria-hidden="true"><g opacity=".22" fill="#fff"><path d="M190 20 250 44v44c0 34-24 58-60 68-36-10-60-34-60-68V44z"/></g><g opacity=".35" stroke="#fff" stroke-width="10" stroke-linecap="round"><path d="M165 60l50 50M215 60l-50 50"/></g><circle cx="270" cy="160" r="40" fill="#fff" opacity=".08"/></svg>';
+let tab = 'Online', stats = null;
+async function lobby() {
   view = 'lobby'; M = null; clearInterval(clock);
-  sel.game = sel.game && cfg.games.some(g => g.id === sel.game) ? sel.game : cfg.games[0]?.id; sel.stake = sel.stake || cfg.stakes[1] || cfg.stakes[0];
-  const blocked = me.status !== 'active';
-  $('#app').innerHTML = head() + `<div class="card"><h1>Hallo ${esc(me.username)}</h1><div class="mut small">Wähl ein Spiel und deinen Einsatz. Du spielst gegen einen echten Gegner – wer gewinnt, bekommt den Pot.</div></div>
-    ${cfg.maintenance ? '<div class="card" style="border-color:#6b2633">Wartungsmodus – gerade starten keine neuen Duelle.</div>' : ''}
-    ${blocked ? `<div class="card" style="border-color:#6b2633">${me.status === 'self_excluded' ? 'Deine Selbstsperre ist aktiv.' : 'Dein Konto ist gesperrt.'}</div>` : ''}
-    <div class="card"><div class="games">${cfg.games.map(g => `<div class="gm ${g.id === sel.game ? 'on' : ''}" data-g="${g.id}"><span class="ic">${ICON[g.id] || '🎮'}</span>${esc(g.name)}</div>`).join('')}</div>
-      <div class="stakes">${cfg.stakes.map(s => `<button class="${s === sel.stake ? 'on' : ''}" data-s="${s}">${eur(s).replace(',00', '')}</button>`).join('')}</div>
-      <div class="info"><span>Einsatz pro Spieler ${eur(sel.stake)}</span><span>${(cfg.games.find(g => g.id === sel.game) || {}).multi ? `bis ${(cfg.games.find(g => g.id === sel.game) || {}).max} Spieler · Pot bis ${eur(sel.stake * (cfg.games.find(g => g.id === sel.game) || {}).max)}` : 'Pot ' + eur(sel.stake * 2)}</span></div>
-      <button class="btn" id="go" ${balance < sel.stake || blocked || cfg.maintenance ? 'disabled' : ''}>${balance < sel.stake ? 'Zu wenig Guthaben – erst einzahlen' : 'Gegner suchen'}</button></div>
-    <div class="card"><h2 style="margin-top:0">Offline üben</h2><div class="mut small">Diese Spiele gibt es noch nicht online. Du spielst sie gegen den Computer, mit Spielgeld – das zählt nicht für dein Konto.</div>
-      <div class="games off">${OFFLINE.map(([id, n, ic]) => `<a class="gm" href="/ueben.html#g=${id}"><span class="ic">${ic}</span>${n}<span class="offl">Offline</span></a>`).join('')}</div></div>`;
-
-  bindHead();
-  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { sel.game = b.dataset.g; lobby(); });
-  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sel.stake = +b.dataset.s; lobby(); });
-  $('#go').onclick = () => send({ t: 'queue', game: sel.game, stake: sel.stake });
+  draw();
+  try { const [r, c] = await Promise.all([api('/api/me'), api('/api/config')]); me = r.user; stats = r.stats; cfg = c; setBal(r.balance); if (view === 'lobby') draw(); } catch (e) {}
 }
+// Alle Kacheln: Online-Spiele zuerst, danach die Übungsspiele gegen den Computer
+const allTiles = () => [...cfg.games.map(g => ({ id: g.id, online: true, multi: g.multi, max: g.max, ...(TILES[g.id] || { name: g.name, cat: 'Online', dur: '', bg: '#18232f', art: '' }), name: g.name })),
+  ...OFFLINE.filter(id => TILES[id]).map(id => ({ id, online: false, ...TILES[id] }))];
+function draw() {
+  const tiles = allTiles();
+  if (!tiles.some(t => t.id === sel.game)) sel.game = tiles[0]?.id;
+  if (!cfg.stakes.includes(sel.stake)) sel.stake = cfg.stakes[1] || cfg.stakes[0];
+  const cur = tiles.find(t => t.id === sel.game) || {}, blocked = me.status !== 'active';
+  const cats = ['Online', 'Üben', 'Alle', ...[...new Set(tiles.map(t => t.cat))]];
+  if (!cats.includes(tab)) tab = 'Online';
+  const shown = tiles.filter(t => tab === 'Alle' || (tab === 'Online' ? t.online : tab === 'Üben' ? !t.online : t.cat === tab));
+  const st = stats || { games: 0, wins: 0, losses: 0, net: 0 }, [lg, lc] = LEAGUE(me.elo || 1000);
+  const pot = cur.online ? (cur.multi ? `Pot bis ${eur(sel.stake * cur.max)}` : `Pot ${eur(sel.stake * 2)}`) : 'Spielgeld · zählt nicht';
+  const goTxt = !cur.online ? 'Gegen Computer üben' : blocked ? 'Konto gesperrt' : cfg.maintenance ? 'Wartungsmodus' : balance < sel.stake ? 'Zu wenig Guthaben – erst einzahlen' : cur.multi ? 'Mitspieler suchen' : 'Gegner suchen';
+  document.body.classList.add('lob'); $('#app').className = 'wrap wide';
+  $('#app').innerHTML = head() + `
+    <div class="hero">${HERO_SVG}<h1>1 gegen 1. Wer besser spielt, nimmt den Pot.</h1>
+      <p>Hallo ${esc(me.username)}${cfg.online > 1 ? ` · ${cfg.online} Spieler online` : ''}</p>
+      <div class="hstats">
+        <div class="hs"><b class="${st.net > 0 ? 'pos' : st.net < 0 ? 'neg' : ''}">${st.net > 0 ? '+' : ''}${eur(st.net)}</b>Bilanz</div>
+        <div class="hs"><b>${st.wins}</b>Siege</div>
+        <div class="hs"><b>${st.losses}</b>Niederlagen</div>
+        <div class="hs"><b style="color:${lc}">${lg}</b>Liga · ${me.elo}</div>
+      </div></div>
+    ${cfg.maintenance ? '<div class="card warn">Wartungsmodus – gerade starten keine neuen Duelle.</div>' : ''}
+    ${blocked ? `<div class="card warn">${me.status === 'self_excluded' ? 'Deine Selbstsperre ist aktiv.' : 'Dein Konto ist gesperrt.'}</div>` : ''}
+    <div class="ctabs">${cats.map(c => `<button class="${c === tab ? 'on' : ''}" data-t="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="grid">${shown.map(t => `<button class="tile ${t.id === sel.game ? 'sel' : ''} ${t.online ? '' : 'offt'}" data-g="${t.id}">
+      <span class="badge ${t.online ? 'on' : ''}">${t.online ? (t.multi ? `● Online · bis ${t.max}` : '● Online') : 'Üben'}</span>
+      <div class="art" style="background:${t.bg}">${t.art}</div><div class="nm">${esc(t.name)}</div><div class="dur">${esc(t.cat)} · ${esc(t.dur)}</div></button>`).join('') || '<div class="mut">Keine Spiele</div>'}</div>
+    <div class="dock"><div class="in">
+      <div class="lbl"><span>Spiel: <b>${esc(cur.name || '')}</b></span><span>${cur.online ? '' : 'gegen den Computer'}</span></div>
+      <div class="${cur.online ? '' : 'dim'}"><div class="lbl" style="margin-bottom:6px"><span>Einsatz pro Spieler</span><span>${pot}</span></div>
+        <div class="stakes">${cfg.stakes.map(s => `<button class="st ${s === sel.stake ? 'on' : ''}" data-s="${s}" ${cur.online ? '' : 'disabled'}>${eur(s).replace(',00', '')}</button>`).join('')}</div></div>
+      <button class="go" id="go" ${cur.online && (balance < sel.stake || blocked || cfg.maintenance) ? 'disabled' : ''}>${goTxt}</button>
+    </div></div>`;
+  bindHead();
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { sel.game = b.dataset.g; draw(); });
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sel.stake = +b.dataset.s; draw(); });
+  $('#go').onclick = () => cur.online ? send({ t: 'queue', game: sel.game, stake: sel.stake }) : (location.href = '/ueben.html#g=' + cur.id);
+}
+const leaveLobby = () => { document.body.classList.remove('lob'); $('#app').className = 'wrap'; };
 function waitView(m) {
+  leaveLobby();
   view = 'wait'; const t0 = Date.now(), g = cfg.games.find(x => x.id === sel.game);
   $('#app').innerHTML = head() + `<div class="card" style="text-align:center"><div class="spin"></div><h1>${g?.multi ? 'Suche Mitspieler …' : 'Suche Gegner …'}</h1><div class="mut">${esc(g?.name)} · ${eur(sel.stake)} Einsatz</div><div id="wi" style="margin-top:8px;font-weight:700"></div><div class="mut small" id="wt">0 s</div><br><button class="btn g" id="cx">Abbrechen</button></div>`;
   if (m && m.multi) waitInfo(m);
@@ -96,6 +130,7 @@ function waitInfo(m) { const w = $('#wi'); if (!w) return; w.innerHTML = `${m.wa
 
 // ---------- Duell ----------
 function gameView() {
+  leaveLobby();
   view = 'game';
   $('#app').innerHTML = head() + `<div class="vs"><div class="pl me" id="plm"><b>${esc(me.username)}</b><small>Du</small></div><div class="clock" id="clk">–</div><div class="pl op" id="plo"><b>${esc(M.opponent.name)}</b><small>Elo ${M.opponent.elo}</small></div></div>
     <div class="pot">Pot ${eur(M.stake * 2)}</div><div class="msg" id="msg"></div><div id="board"></div><br><button class="btn g" id="rs">Aufgeben</button>`;
@@ -148,14 +183,35 @@ function endView(m) {
     <div class="net ${m.net > 0 ? 'pos' : m.net < 0 ? 'neg' : ''}">${m.net > 0 ? '+' : ''}${eur(m.net)}</div><div class="mut small">Guthaben ${eur(m.balance)}</div>
     <button class="btn" id="again">Nochmal (${eur(M.stake)})</button><button class="btn g" id="tolobby">Zur Lobby</button></div>`;
   document.body.appendChild(o);
+  if (m.result === 'win' && m.net > 0) moneyRain(o);
   const close = () => { o.remove(); wcur = ''; };
   $('#again').onclick = () => { close(); sel.game = M.game; sel.stake = M.stake; M = null; send({ t: 'queue', game: sel.game, stake: sel.stake }); };
   $('#tolobby').onclick = () => { close(); lobby(); };
 }
 
+// Geldregen bei einem Sieg: Münzen und Scheine fallen über das Ergebnis
+function moneyRain(host) {
+  const c = document.createElement('canvas'); c.className = 'rain'; host.prepend(c);
+  const dpr = Math.min(2, devicePixelRatio || 1), W = c.width = innerWidth * dpr, H = c.height = innerHeight * dpr, x = c.getContext('2d');
+  const P = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: -Math.random() * H * .8, v: (2 + Math.random() * 3) * dpr, r: Math.random() * 6.28, vr: (Math.random() - .5) * .2, s: (8 + Math.random() * 8) * dpr, bill: Math.random() < .35, w: Math.random() * 6.28 }));
+  const t0 = performance.now();
+  const f = now => {
+    if (!c.isConnected) return; const t = now - t0; x.clearRect(0, 0, W, H); x.globalAlpha = Math.max(0, Math.min(1, (4200 - t) / 800));
+    for (const p of P) {
+      p.y += p.v; p.w += .05; p.x += Math.sin(p.w) * dpr; p.r += p.vr; x.save(); x.translate(p.x, p.y); x.rotate(p.r);
+      if (p.bill) { x.scale(1, Math.abs(Math.cos(p.w * 1.7)) * .8 + .2); x.fillStyle = '#2fbf71'; x.fillRect(-p.s * 1.3, -p.s * .65, p.s * 2.6, p.s * 1.3); x.fillStyle = '#bff3d4'; x.beginPath(); x.arc(0, 0, p.s * .4, 0, 7); x.fill(); }
+      else { x.scale(Math.abs(Math.cos(p.w * 2)) * .85 + .15, 1); x.fillStyle = '#ffc54d'; x.beginPath(); x.arc(0, 0, p.s * .7, 0, 7); x.fill(); x.fillStyle = '#e0a430'; x.beginPath(); x.arc(0, 0, p.s * .45, 0, 7); x.fill(); }
+      x.restore();
+    }
+    if (t < 4200) requestAnimationFrame(f); else c.remove();
+  };
+  requestAnimationFrame(f);
+}
+
 // ---------- Konto ----------
 function depositView() {
   if (M) return;
+  leaveLobby();
   view = 'dep';
   $('#app').innerHTML = head() + `<div class="card"><h1>Einzahlen</h1><div class="mut small">Testmodus: Das Geld ist nicht echt. Beträge, die auf ,13 enden, werden zum Testen absichtlich abgelehnt.</div>
     <div class="amts">${[10, 20, 50].map(a => `<button data-a="${a * 100}">${a} €</button>`).join('')}</div>
@@ -168,6 +224,7 @@ function depositView() {
 }
 async function accountView() {
   if (M) return;
+  leaveLobby();
   view = 'acc'; let h; try { h = await api('/api/history'); const r = await api('/api/me'); me = r.user; setBal(r.balance); } catch (e) { return toast(e.message, true); }
   const OUT = { win: ['Gewonnen', 'pos'], lose: ['Verloren', 'neg'], draw: ['Unentschieden', ''], aborted: ['Abgebrochen', ''] };
   const name = g => cfg.games.find(x => x.id === g)?.name || g;

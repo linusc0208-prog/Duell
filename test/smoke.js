@@ -1,11 +1,10 @@
 // Automatischer Test: zwei Spieler, Einzahlung, drei Duelle, Auszahlung, Kassenprüfung.
 // Start: npm test   (nutzt eine eigene Test-Datenbank)
 const fs = require('fs'), path = require('path'), os = require('os');
-const tmp = path.join(os.tmpdir(), 'duell-test-' + Date.now() + '.sqlite');
-process.env.DB_FILE = tmp; process.env.ADMIN_PASSWORD = 'test-admin-pass';
+process.env.DB_DIR = 'memory'; delete process.env.DATABASE_URL; process.env.ADMIN_PASSWORD = 'test-admin-pass';
 const WebSocket = require('ws');
-const { server } = require('../server/index.js');
-const { db, setSetting } = require('../server/db');
+const { server, ready } = require('../server/index.js');
+const { one, val, setSetting, close } = require('../server/db');
 const wallet = require('../server/wallet');
 
 const ok = (c, m) => { if (!c) { console.error('FEHLER:', m); process.exit(1); } console.log('  ✓', m); };
@@ -20,7 +19,7 @@ const client = token => new Promise(res => {
 });
 
 (async () => {
-  await new Promise(r => server.listen(0, r)); base = 'http://127.0.0.1:' + server.address().port;
+  await ready; await new Promise(r => server.listen(0, r)); base = 'http://127.0.0.1:' + server.address().port;
   console.log('Konten und Einzahlung');
   const ta = (await api('/api/register', { username: 'anna', password: 'passwort1', birthdate: '1995-05-05', confirm18: true })).token;
   const tb = (await api('/api/register', { username: 'ben', password: 'passwort2', birthdate: '1990-01-01', confirm18: true })).token;
@@ -48,7 +47,7 @@ const client = token => new Promise(res => {
   const win = [ea, eb].find(e => e.result === 'win'), lose = [ea, eb].find(e => e.result === 'lose');
   ok(win && lose, 'Ein Sieger, ein Verlierer');
   ok(win.net === 96 && lose.net === -100, `Gewinner +${win.net}, Verlierer ${lose.net} (Cent) – 2 % vom Pot als Gebühr`);
-  ok(wallet.balanceOf('platform:fees') === 4, 'Plattform hat 4 Cent Gebühr');
+  ok(await wallet.balanceOf('platform:fees') === 4, 'Plattform hat 4 Cent Gebühr');
 
   console.log('Ungültige Züge');
   A.msgs.length = 0; B.msgs.length = 0;
@@ -80,12 +79,12 @@ const client = token => new Promise(res => {
   console.log('Auszahlung');
   let nov = null; try { await api('/api/withdraw', { amount: 500 }, ta); } catch (e) { nov = e.message; } ok(nov && /Identität/.test(nov), 'Ohne geprüfte Identität keine Auszahlung');
   const at = (await api('/api/admin/login', { password: 'test-admin-pass' })).token;
-  const uid = db.prepare(`SELECT id FROM users WHERE username='anna'`).get().id;
+  const uid = await val(`SELECT id FROM users WHERE username='anna'`);
   await api(`/api/admin/users/${uid}/age`, { age_status: 'verified' }, at);
   const before = (await api('/api/me', null, ta)).balance;
   const w = await api('/api/withdraw', { amount: 500 }, ta); ok(w.balance === before - 500, 'Auszahlungsbetrag sofort reserviert');
   await api(`/api/admin/payments/${w.id}/approve`, { note: 'ok' }, at);
-  ok(db.prepare('SELECT status FROM payments WHERE id=?').get(w.id).status === 'approved', 'Admin gibt Auszahlung frei');
+  ok((await one('SELECT status FROM payments WHERE id=$1', w.id)).status === 'approved', 'Admin gibt Auszahlung frei');
   const ov = await api('/api/admin/overview', null, at);
   ok(ov.kpi.matches_today === 3 && ov.live.online === 2, `Admin-Übersicht: ${ov.kpi.matches_today} Duelle, ${ov.live.online} online`);
   console.log('Absprache-Erkennung');
@@ -93,7 +92,7 @@ const client = token => new Promise(res => {
   for (let i = 0; i < 3; i++) { A.send({ t: 'queue', game: 'ttt', stake: 50 }); await A.wait(m => m.t === 'queued'); B.send({ t: 'queue', game: 'ttt', stake: 50 }); await A.wait(m => m.t === 'match'); await B.wait(m => m.t === 'match'); B.send({ t: 'resign' }); await A.wait(m => m.t === 'end'); await B.wait(m => m.t === 'end'); }
   const fl = await api('/api/admin/flags?status=open', null, at);
   ok(fl.some(f => f.kind === 'Gleiche IP') && fl.some(f => f.kind === 'Häufige Paarung') && fl.some(f => f.kind === 'Verdacht Geldverschiebung'), 'Meldungen: ' + [...new Set(fl.map(f => f.kind))].join(', '));
-  const au = wallet.audit(); ok(au.ok && au.total === 0, 'Kassenprüfung: Summe aller Buchungen = 0, keine negativen Konten, keine offene Treuhand');
+  const au = await wallet.audit(); ok(au.ok && au.total === 0, 'Kassenprüfung: Summe aller Buchungen = 0, keine negativen Konten, keine offene Treuhand');
   console.log('\nAlle Tests bestanden.');
-  A.ws.close(); B.ws.close(); server.close(); db.close(); fs.rmSync(tmp, { force: true }); fs.rmSync(tmp + '-wal', { force: true }); fs.rmSync(tmp + '-shm', { force: true }); process.exit(0);
+  A.ws.close(); B.ws.close(); server.close(); await close(); process.exit(0);
 })().catch(e => { console.error('FEHLER:', e); process.exit(1); });
