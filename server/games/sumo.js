@@ -2,7 +2,7 @@
 // Die Handys schicken nur Joystick-Richtung und den Schubs-Knopf und zeigen die Positionen an.
 const R0 = 200, RMIN = 78, SHRINK = 9, BR = 25, COOL = 1.1, TAU = Math.PI * 2, MAXT = 120;
 module.exports = {
-  id: 'sumo', name: 'Sumo-Ring', realtime: true, minPlayers: 3, maxPlayers: 6, tickHz: 30, sendEvery: 2,
+  id: 'sumo', name: 'Sumo-Ring', realtime: true, minPlayers: 3, maxPlayers: 6, tickHz: 20, sendEvery: 2,
   create(players) {
     const n = players.length;
     const E = players.map((p, i) => { const a = Math.PI / 2 + i * TAU / n; return { ...p, x: Math.cos(a) * R0 * .62, y: Math.sin(a) * R0 * .62, vx: 0, vy: 0, f: a + Math.PI, in: true, ch: 0, charging: false, chargeHeld: false, dash: 0, dpow: 1, cd: .5, last: null, mx: 0, my: 0, think: 0, tgt: null, chGoal: .4, place: null }; });

@@ -8,6 +8,7 @@ function multiView() {
   $('#app').innerHTML = head() + `<div class="mtop"><div><b>${esc(M.gameName)}</b><div class="mut small">${duo ? `gegen ${esc(op.name)}${op.bot ? ' · Demo-Bot' : ''}` : `${M.players.length} Spieler${M.players.some(p => p.bot) ? ' · ' + M.players.filter(p => p.bot).length + ' Demo-Bots' : ''}`}</div></div><div class="pot" style="margin:0">${variable ? 'Höchstens ' + eur(M.stake) : 'Pot ' + eur(pot)}</div></div>
     <div class="msg" id="msg"></div><div id="board"></div><br><button class="btn g" id="rs">Aufgeben</button>`;
   bindHead(); $('#rs').onclick = () => confirm('Wirklich aufgeben? Dein Einsatz ist dann weg.') && send({ t: 'resign' });
+  gameLayout(); $('#board').classList.toggle('full', ['bomb', 'sumo', 'snakeio', 'holeio'].includes(M.game));
   if (M.game === 'bomb') bombSetup(); else if (M.game === 'sumo') sumoSetup(); else if (LIVE[M.game]) LIVE[M.game].setup();
   renderMulti();
 }

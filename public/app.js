@@ -117,6 +117,11 @@ function draw() {
   $('#go').onclick = () => cur.online ? send({ t: 'queue', game: sel.game, stake: sel.stake }) : (location.href = '/ueben.html#g=' + cur.id);
 }
 const leaveLobby = () => { document.body.classList.remove('lob'); $('#app').className = 'wrap'; };
+const gameLayout = () => { $('#app').className = 'wrap game'; };
+// Langes Drücken soll im Spiel nichts markieren und kein Menü öffnen (außer in Eingabefeldern)
+const isField = t => t && t.closest && t.closest('input,textarea,select');
+document.addEventListener('contextmenu', e => { if (!isField(e.target)) e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (!isField(e.target)) e.preventDefault(); });
 function waitView(m) {
   leaveLobby();
   view = 'wait'; const t0 = Date.now(), g = cfg.games.find(x => x.id === sel.game);
@@ -134,7 +139,7 @@ function gameView() {
   view = 'game';
   $('#app').innerHTML = head() + `<div class="vs"><div class="pl me" id="plm"><b>${esc(me.username)}</b><small>Du</small></div><div class="clock" id="clk">–</div><div class="pl op" id="plo"><b>${esc(M.opponent.name)}</b><small>Elo ${M.opponent.elo}</small></div></div>
     <div class="pot">Pot ${eur(M.stake * 2)}</div><div class="msg" id="msg"></div><div id="board"></div><br><button class="btn g" id="rs">Aufgeben</button>`;
-  bindHead(); $('#rs').onclick = () => confirm('Wirklich aufgeben? Dein Einsatz geht an den Gegner.') && send({ t: 'resign' });
+  gameLayout(); bindHead(); $('#rs').onclick = () => confirm('Wirklich aufgeben? Dein Einsatz geht an den Gegner.') && send({ t: 'resign' });
   renderGame();
 }
 function tickReset() {

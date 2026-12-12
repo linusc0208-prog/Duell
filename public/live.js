@@ -110,7 +110,7 @@ LIVE.dare = {
     P.onpointermove = e => { if (e.buttons || e.pointerType === 'touch') setT(e); };
     P.onpointerup = P.onpointercancel = () => { F.classList.remove('on'); send({ t: 'move', data: { tilt: +cur.toFixed(2) } }); };
     $('#dco').onclick = () => { send({ t: 'move', data: { exit: true } }); $('#dco').disabled = true; buzz(40); };
-    this.h = []; const cv = $('#dcv'), c = cv.getContext('2d'), loop = () => { MX.raf = requestAnimationFrame(loop); this.draw(cv, c); }; loop();
+    this.h = []; this.bp = this.bc = null; const cv = $('#dcv'), c = cv.getContext('2d'), loop = () => { MX.raf = requestAnimationFrame(loop); this.draw(cv, c); this.ball(); }; loop();
   },
   render() {
     const s = M.state; if (!$('#dco')) return;
@@ -122,10 +122,16 @@ LIVE.dare = {
     tag($('#dtp'), me.st, mv, 'Du'); tag($('#dtc'), op.st, ov, on);
     $('#dgoal').innerHTML = op.st === 'out' && me.st === 'in' ? (mv > ov ? '<b class="ok">Du liegst vorn – jetzt aussteigen gewinnt!</b>' : `Ziel: mehr als <b>${eur(ov)}</b> · dir fehlen noch ${eur(ov - mv + 1)}`)
       : me.st === 'out' && op.st === 'in' ? `Du hast <b>${eur(mv)}</b> fest – ${esc(on)} braucht mehr` : '';
-    $('#dpl').style.transform = `rotate(${me.th * 14}deg)`; const bb = $('#dbb'); bb.style.left = (50 + Math.max(-1.2, Math.min(1.2, me.b)) * 50) + '%';
+    this.bp = this.bc || { b: me.b, th: me.th, at: performance.now() }; this.bc = { b: me.b, th: me.th, at: performance.now() }; const bb = $('#dbb');
     bb.style.background = me.q > .7 ? '#3ddc84' : me.q > .35 ? '#ffc54d' : '#ff5468'; bb.classList.toggle('fall', me.st === 'fell');
     $('#dco').disabled = M.ended || s.phase !== 'run' || me.st !== 'in';
     $('#msg').textContent = s.phase === 'count' ? 'Halt die Kugel in der Mitte – dein Geld steigt' : '';
+  },
+  // Kugel und Wippe weich zwischen zwei Server-Ständen bewegen
+  ball() {
+    if (!this.bc || !$('#dbb')) return; const p = this.bp, c = this.bc, span = Math.max(40, c.at - p.at), k = Math.min(1, (performance.now() - c.at) / span);
+    const b = p.b + (c.b - p.b) * k, th = p.th + (c.th - p.th) * k;
+    $('#dpl').style.transform = `rotate(${th * 14}deg)`; $('#dbb').style.left = (50 + Math.max(-1.2, Math.min(1.2, b)) * 50) + '%';
   },
   draw(cv, cx) {
     if (!M || M.game !== 'dare') return; const r = cv.getBoundingClientRect();

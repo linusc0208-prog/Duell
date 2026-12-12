@@ -68,7 +68,7 @@ const VIEWS = {
       <div class="kpis">
         <div class="kpi"><small>Duelle heute</small><b>${k.matches_today}</b><em>${eur(k.volume_today)} Einsatz-Volumen</em></div>
         <div class="kpi"><small>Gebühren heute</small><b>${eur(k.fees_today)}</b><em>gesamt ${eur(k.fees_total)}</em></div>
-        <div class="kpi"><small>Online / in Duellen</small><b>${o.live.online} / ${o.live.live.length * 2}</b><em>${o.live.queues.reduce((s, q) => s + q.waiting.length, 0)} warten</em></div>
+        <div class="kpi"><small>Online / in Duellen</small><b>${o.live.online} / ${o.live.live.length * 2}</b><em>${o.live.queues.reduce((s, q) => s + q.waiting.length, 0)} warten · Server-Last ${o.live.load || 0} %${(o.live.load || 0) > 8 ? ' – für Render Free zu viel' : ''}</em></div>
         <div class="kpi"><small>Spieler</small><b>${k.users}</b><em>+${k.users_today} heute</em></div>
         <div class="kpi"><small>Guthaben aller Spieler</small><b>${eur(k.player_funds)}</b><em>${eur(k.escrow)} in Treuhand</em></div>
         <div class="kpi ${k.withdrawals_pending.n ? 'warn' : ''}"><small>Offene Auszahlungen</small><b>${k.withdrawals_pending.n}</b><em>${eur(k.withdrawals_pending.s)}</em></div>

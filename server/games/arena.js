@@ -11,7 +11,7 @@ const CV = 0.8 / 80; // Wert einer Münze (Anteil vom Einsatz)
 function make(mode) {
   const SNK = mode === 'snake', WS = SNK ? 2300 : 2200, T = SNK ? 120 : 90;
   const G = {
-    id: SNK ? 'snakeio' : 'holeio', name: SNK ? 'Schlangen-Arena' : 'Loch-Arena', realtime: true, minPlayers: 2, maxPlayers: 8, tickHz: 30, sendEvery: 2, arena: true,
+    id: SNK ? 'snakeio' : 'holeio', name: SNK ? 'Schlangen-Arena' : 'Loch-Arena', realtime: true, minPlayers: 2, maxPlayers: 8, tickHz: 20, sendEvery: 2, arena: true,
     create(players) {
       const s = { mode, WS, T, t: 0, phase: 'count', pt: 3, seq: 0, ev: [], sent: {}, nid: 1, cents: new Map(), orbs: new Map(), food: [], objs: [], rev: 0 };
       s.P = players.map((p, i) => {

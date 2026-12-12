@@ -195,6 +195,31 @@ input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;b
 .aboost{position:absolute;right:12px;bottom:72px;width:72px;height:56px;border:0;border-radius:14px;background:linear-gradient(#ffb547,#e0861a);font-weight:800;color:#2a1600;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}.aboost small{display:block;font-size:9px;font-weight:600;opacity:.8}
 .acash{position:absolute;right:12px;bottom:12px;width:min(150px,38%);min-height:50px;border:0;border-radius:14px;color:#fff;background:linear-gradient(#36d99a,#1fa86f);font-weight:800;font-size:13px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.4);touch-action:none}.acash span{position:relative;z-index:1}.acash i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.35)}
 .aov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,16,26,.55);color:#fff;font-size:44px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .2s}.aov.on{opacity:1}
+/* Passend für Handy, Tablet und PC: im Spiel wird die Bildschirmbreite genutzt */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+button,.tile,a{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+img,svg,canvas{-webkit-user-drag:none;-webkit-touch-callout:none}
+.wrap.game{max-width:1180px}
+.wrap.game #board{max-width:760px;margin-left:auto;margin-right:auto}
+.wrap.game #board.full{max-width:none}
+.wrap.game .mtop,.wrap.game .vs,.wrap.game .pot,.wrap.game .msg,.wrap.game #rs,.wrap.game>.btn{max-width:760px;margin-left:auto;margin-right:auto}
+.wrap.game #board.full~#rs{max-width:760px}
+.sw,.bw{height:clamp(380px,calc(100dvh - 270px),1000px)}
+.wrap.game .arenaw{height:clamp(380px,calc(100dvh - 230px),1100px)}
+@media(min-width:700px){
+  .wrap.game{padding-left:20px;padding-right:20px}
+  .go{min-height:56px;font-size:18px}.go.big2{min-height:72px;font-size:22px}
+  .ajoy{width:150px;height:150px;left:18px;bottom:18px}.ajoy i{width:62px;height:62px}
+  .acash{min-height:64px;font-size:15px;right:18px;bottom:18px}.aboost{width:90px;height:68px;right:18px;bottom:92px}
+  .sjoy{transform:scale(1.3);transform-origin:left bottom}.spush{transform:scale(1.3);transform-origin:right bottom}
+  .crash{height:340px}.crash.short{height:230px}.mult{font-size:52px}
+  .ztrack{height:76px;border-radius:38px}.fin2 b{font-size:72px}
+  .swt{font-size:88px}.halfz{height:160px}.hbar{top:62px;height:36px;border-radius:18px}.hm{top:40px;height:80px}
+  .swc{height:180px}.qcard h3{font-size:24px}.reveal .rv b{font-size:24px}
+  .bal2{padding:34px 20px 14px}.plank{height:14px}.bb{width:34px;height:34px;margin-left:-17px;top:-32px}
+}
 </style>
 </head>
 <body>

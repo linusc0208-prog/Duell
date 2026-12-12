@@ -6,7 +6,7 @@ const TL = 40, K = 0.0165;
 const M = t => Math.exp(0.17 * t), rate = t => K * Math.exp(0.18 * t);
 const n3 = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 module.exports = {
-  id: 'dare', name: 'Trau dich', realtime: true, minPlayers: 2, maxPlayers: 2, tickHz: 30, sendEvery: 2, variable: true,
+  id: 'dare', name: 'Trau dich', realtime: true, minPlayers: 2, maxPlayers: 2, tickHz: 20, sendEvery: 2, variable: true,
   create(players) {
     const ph = [Math.random() * 6, Math.random() * 6, Math.random() * 6]; // gleiche Störung für beide – fair
     return { P: players.map(p => {

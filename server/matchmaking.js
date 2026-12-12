@@ -217,6 +217,8 @@ function kick(uid, msg) { leaveQueue(uid); const c = clients.get(uid); if (c) { 
 function snapshot() {
   return {
     online: clients.size,
+    // Rechenlast der laufenden Echtzeit-Spiele in % eines Prozessorkerns (Render Free hat nur 10 %)
+    load: Math.round([...live.values()].filter(L => L.multi).reduce((a, L) => a + (L.ms || 0) * L.G.tickHz / 10, 0) * 10) / 10,
     queues: [...queues].filter(([, q]) => q.length).map(([k, q]) => { const [game, stake] = k.split(':'); return { game, stake: +stake, waiting: q.map(e => ({ user: nameNow(e.userId).username, userId: e.userId, seconds: Math.round((Date.now() - e.since) / 1000) })) }; }),
     live: [...live.values()].map(L => ({ id: L.id, game: L.game, stake: L.stake, p1: L.multi ? L.players.filter(p => !p.bot).map(p => p.name).join(', ') : nameNow(L.seats[1]).username, p2: L.multi ? `${L.players.length} Spieler${L.players.some(p => p.bot) ? ', ' + L.players.filter(p => p.bot).length + ' Bots' : ''}` : nameNow(L.seats[2]).username, seconds: Math.round((Date.now() - L.t0) / 1000), moves: L.moves.length, disconnected: L.multi ? L.gone.size > 0 : Object.keys(L.dc).length > 0 })),
   };
@@ -281,11 +283,20 @@ async function startMulti(game, stake, humans) {
     state: G.create(players.map(p => ({ seatIdx: p.seatIdx, name: p.name, bot: p.bot, sk: p.sk }))), moves: [], t0: Date.now(), dc: {}, ended: false, n: 0, notified: new Set() };
   live.set(id, L); for (const h of humans) userMatch.set(h.userId, id); for (const b of bots) userMatch.set(b.id, id);
   for (const uid of L.humans) await sendMultiStart(L, uid);
-  let lastT = Date.now();
+  // Feste Schritte: Läuft der Server mal langsamer, wird nachgeholt – das Spiel bleibt gleich schnell
+  let lastT = Date.now(), acc = 0; const step = 1 / G.tickHz; L.ms = 0;
   L.timer = setInterval(() => {
     if (L.ended) return clearInterval(L.timer);
-    const now = Date.now(), dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
-    let r; try { r = G.tick(L.state, dt); } catch (e) { console.error('Spielfehler', e); return bg(finishMulti(L, 'aborted', 'Serverfehler')); }
+    const now = Date.now(); acc += Math.min(.3, (now - lastT) / 1000); lastT = now;
+    let r = null, ev = null, steps = 0; const t1 = process.hrtime.bigint();
+    while (acc >= step * .999 && steps < 5) {
+      acc -= step; steps++;
+      try { r = G.tick(L.state, step); } catch (e) { console.error('Spielfehler', e); return bg(finishMulti(L, 'aborted', 'Serverfehler')); }
+      if (r && (r.event || (r.events && r.events.length))) ev = r.event || r.events;
+      if (r && r.end !== undefined) break;
+    }
+    if (!steps) return;
+    L.ms = L.ms * .9 + Number(process.hrtime.bigint() - t1) / 1e6 / steps * .1; // Rechenzeit pro Schritt (für die Admin-Ansicht)
     L.n++;
     if (r && r.end !== undefined) return bg(finishMulti(L, r.end, r.reason || 'Letzter übrig'));
     // Ausgeschiedene Menschen sofort informieren und freigeben – ihr Ergebnis (Einsatz verloren) steht fest
@@ -293,7 +304,7 @@ async function startMulti(game, stake, humans) {
     for (const uid of L.humans) { const sp = seats[L.seatOf[uid]]; if (sp && !sp.in && !L.notified.has(uid)) { L.notified.add(uid); userMatch.delete(uid);
       const st = G.view(L.state, L.seatOf[uid]), info = G.early ? G.early(L.state, L.seatOf[uid], L.stake, settings().fee_pct) : { result: 'lose', net: -L.stake, reason: `Du bist raus – Platz ${sp.place || '?'} von ${L.players.length}` };
       bg(bal(uid).then(b => send(uid, { t: 'end', result: info.result, early: true, reason: info.reason, net: info.net, state: st, balance: b }))); } }
-    if (L.n % G.sendEvery === 0 || (r && (r.event || (r.events && r.events.length)))) for (const uid of L.humans) if (!L.notified.has(uid)) send(uid, { t: 'state', state: G.view(L.state, L.seatOf[uid]), ev: r && (r.event || r.events) });
+    if (L.n % G.sendEvery === 0 || ev) for (const uid of L.humans) if (!L.notified.has(uid)) send(uid, { t: 'state', state: G.view(L.state, L.seatOf[uid]), ev });
   }, 1000 / G.tickHz);
 }
 async function sendMultiStart(L, uid, resumed) {

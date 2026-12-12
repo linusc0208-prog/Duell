@@ -10,6 +10,8 @@ function coinSpr(r) {
   return COINS[k] = cv;
 }
 const coin = (c, x, y, r, sy = 1) => { const sp = coinSpr(r), h = sp.width / 2; c.drawImage(sp, x - h, y - h * sy, sp.width, sp.height * sy); };
+// Spur in gleichmäßigen 4-Pixel-Schritten auffüllen, damit der Körper geschlossen aussieht (auch bei wenigen Bildern pro Sekunde)
+const addTrail = (tr, x, y) => { const l = tr[tr.length - 1]; if (!l) { tr.push({ x, y }); return; } const d = Math.hypot(x - l.x, y - l.y); if (d < 4) return; if (d > 200) { tr.push({ x, y }); return; } const n = Math.floor(d / 4); for (let k = 1; k <= n; k++) tr.push({ x: l.x + (x - l.x) * k / n, y: l.y + (y - l.y) * k / n }); };
 const shade = (h, p) => { const n = parseInt(h.slice(1), 16), f = x => Math.max(0, Math.min(255, Math.round(x * (1 + p)))); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
 
 const ARENA = {
@@ -46,7 +48,7 @@ const ARENA = {
     if (s.full) {
       Object.assign(W, { ok: true, WS: s.WS, names: s.names, cols: s.cols, bots: s.bots, cents: new Map(s.cents.map(q => [q[0], [q[1], q[2]]])), orbs: new Map(s.orbs.map(o => [o[0], o.slice(1)])),
         food: s.food, objs: s.objs ? new Map(s.objs.map(o => [o[0], { x: o[1], y: o[2], s: o[3], k: o[4], col: o[5] }])) : null, falling: [] });
-      W.trails = (s.paths || s.ents.map(() => [])).map(p => p.map(q => ({ x: q[0], y: q[1] })));
+      W.trails = (s.paths || s.ents.map(() => [])).map(p => { const tr = []; p.forEach(q => addTrail(tr, q[0], q[1])); return tr; });
     } else if (W.ok && s.ev) {
       for (const e of s.ev) {
         const [ty, a, b, c, d, f] = e;
@@ -61,16 +63,23 @@ const ARENA = {
         else if (ty === 'x') { if (a !== M.seat) this.feed(`${W.names[a]} hat sich ausgezahlt`); W.trails[a] = []; }
       }
     }
-    W.prev = W.cur || s.ents; W.prevAt = W.curAt || performance.now(); W.cur = s.ents; W.curAt = performance.now(); W.t = s.t; W.T = s.T; W.phase = s.phase; W.cnt = s.cnt;
+    // Zwischenspeicher der letzten Server-Stände mit Spielzeit – gezeichnet wird leicht verzögert und dazwischen weich übergeblendet
+    const now = performance.now() / 1000, off = s.t - now;
+    if (s.full || W.off == null || off > W.off) W.off = off; else W.off += (off - W.off) * .05;
+    if (!W.buf || s.full) W.buf = []; W.buf.push({ t: s.t, ents: s.ents }); if (W.buf.length > 12) W.buf.shift();
+    W.cur = s.ents; W.curAt = performance.now(); W.t = s.t; W.T = s.T; W.phase = s.phase; W.cnt = s.cnt;
   },
   feed(t) { this.W.feed.unshift({ t, ts: performance.now() }); this.W.feed = this.W.feed.slice(0, 4); },
   pop() {},
   burst(x, y, col) { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 80 + Math.random() * 240; this.W.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, col, r: 3 + Math.random() * 5 }); } },
   // Position eines Spielers zwischen den letzten beiden Server-Ständen
   pos(i, now) {
-    const W = this.W, a = W.prev[i] || W.cur[i], b = W.cur[i], span = Math.max(30, W.curAt - W.prevAt), kk = Math.max(0, Math.min(1, (now - W.curAt) / span));
-    const lerp = (p, q) => p + (q - p) * kk; let da = b[2] - a[2]; da = ((da + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    return { x: lerp(a[0], b[0]), y: lerp(a[1], b[1]), a: a[2] + da * kk, sz: lerp(a[3], b[3]), val: b[4], fl: b[5], kills: b[6] };
+    const W = this.W, B = W.buf, rt = now / 1000 + W.off - .12; // 0,12 s hinter dem neuesten Stand
+    let a = B[B.length - 1], b = a, k = 0;
+    for (let j = B.length - 1; j > 0; j--) if (B[j - 1].t <= rt) { a = B[j - 1]; b = B[j]; k = b.t > a.t ? Math.max(0, Math.min(1, (rt - a.t) / (b.t - a.t))) : 1; break; }
+    if (B.length > 1 && rt < B[0].t) { a = b = B[0]; }
+    const p = a.ents[i], q = b.ents[i], lerp = (x, y) => x + (y - x) * k; let da = q[2] - p[2]; da = ((da + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    return { x: lerp(p[0], q[0]), y: lerp(p[1], q[1]), a: p[2] + da * k, sz: lerp(p[3], q[3]), val: q[4], fl: q[5], kills: q[6] };
   },
   frame(cv, c) {
     const W = this.W; if (!W.ok || !M || !M.state) return; const SNK = M.game === 'snakeio', now = performance.now(), dt = Math.min(.05, (now - this.lastF) / 1000); this.lastF = now;
@@ -78,7 +87,7 @@ const ARENA = {
     const CW = cv.width, CH = cv.height, WS = W.WS, TAU = Math.PI * 2;
     const P = W.cur.map((e, i) => this.pos(i, now)), me = P[M.seat];
     // Spuren der Schlangen aus den Kopfpositionen nachziehen
-    if (SNK) P.forEach((p, i) => { if (!(p.fl & 1)) return; const tr = W.trails[i] || (W.trails[i] = []), l = tr[tr.length - 1]; if (!l || Math.hypot(p.x - l.x, p.y - l.y) >= 4) tr.push({ x: p.x, y: p.y }); const mx = Math.floor(p.sz * 2); if (tr.length > mx) tr.splice(0, tr.length - mx); });
+    if (SNK) P.forEach((p, i) => { if (!(p.fl & 1)) return; const tr = W.trails[i] || (W.trails[i] = []); addTrail(tr, p.x, p.y); const mx = Math.floor(p.sz * 2); if (tr.length > mx) tr.splice(0, tr.length - mx); });
     // Kamera
     const rr = SNK ? 8 + Math.sqrt(me.sz) * .8 : me.sz, tz = (SNK ? Math.max(.62, 1.05 - me.sz / 700) : Math.max(.58, 1.15 - (me.sz - 22) / 260)) * (r.width < 500 ? .85 : 1);
     if (!W.cam) W.cam = { x: me.x, y: me.y, z: tz }; const cam = W.cam; cam.z += (tz - cam.z) * .04; if (me.fl & 1) { cam.x += (me.x - cam.x) * .2; cam.y += (me.y - cam.y) * .2; }

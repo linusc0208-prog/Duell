@@ -637,6 +637,12 @@ h2.s{font-size:19px;margin:22px 0 10px}
 .bmclock.hidden small{opacity:.4}.bmclock.hidden b{color:#ffc2ca;opacity:.55}
 .bmmsg{position:absolute;left:10px;right:10px;top:10px;text-align:center;font-weight:700;font-size:13px;background:rgba(20,8,10,.6);border-radius:10px;padding:6px}
 .inplat{padding-top:40px}.inplat header,.inplat .top,.inplat .hdr{top:40px!important}.inplat section.open{top:40px!important}.backplat{position:fixed;left:0;right:0;top:0;height:40px;display:flex;align-items:center;justify-content:center;border-radius:0!important;z-index:200;background:rgba(18,27,37,.92);border:1px solid #2c4560;color:#cfe2ff;font:700 13px Rubik,system-ui,sans-serif;padding:7px 12px;border-radius:10px;text-decoration:none}.offnote{position:fixed;right:10px;top:48px;z-index:200;max-width:46vw;background:#3a2f12;color:#ffcf5c;font:600 11.5px Rubik,system-ui,sans-serif;padding:6px 10px;border-radius:9px}@media(max-width:560px){.offnote{display:none}}
+
+/* Langes Drücken markiert nichts, kein Menü (außer in Eingabefeldern) */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select{-webkit-user-select:text;user-select:text}canvas,svg,img{-webkit-touch-callout:none;-webkit-user-drag:none}
+/* Tablet und PC: Spielfläche größer */
+@media(min-width:760px) and (min-height:700px){section.open .box{max-width:640px}section.open .sb{max-width:760px}}
 </style></head><body>
 <header>
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 2 28 7v9c0 7-5 12-12 14C9 28 4 23 4 16V7z" fill="#1f7bf0"/><path d="M16 2 28 7v9c0 7-5 12-12 14z" fill="#4ea2ff"/><path d="M11 10l10 10M21 10 11 20" stroke="#0b1620" stroke-width="3" stroke-linecap="round"/></svg><span>duell</span></div>
@@ -2726,4 +2732,4 @@ renderLobby();
 if(/ueben/.test(location.pathname)){const a=document.createElement('a');a.href='/';a.className='backplat';a.textContent='← Zurück zur Online-Plattform';document.body.appendChild(a);document.body.classList.add('inplat');const t=document.createElement('div');t.className='offnote';t.textContent='Übungsmodus: gegen den Computer, mit Spielgeld – zählt nicht für dein Konto';document.body.appendChild(t)}
 }
 </script>
-</body></html>
+<script>(()=>{const f=t=>t&&t.closest&&t.closest('input,textarea,select');document.addEventListener('contextmenu',e=>{if(!f(e.target))e.preventDefault()});document.addEventListener('selectstart',e=>{if(!f(e.target))e.preventDefault()})})()</script></body></html>
