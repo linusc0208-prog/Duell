@@ -4,15 +4,15 @@ let MX = { raf: 0, sendT: 0, last: null };
 function multiView() {
   leaveLobby();
   view = 'game'; stopMulti();
-  const pot = M.stake * M.players.length;
-  $('#app').innerHTML = head() + `<div class="mtop"><div><b>${esc(M.gameName)}</b><div class="mut small">${M.players.length} Spieler${M.players.some(p => p.bot) ? ' · ' + M.players.filter(p => p.bot).length + ' Demo-Bots' : ''}</div></div><div class="pot" style="margin:0">Pot ${eur(pot)}</div></div>
+  const pot = M.stake * M.players.length, duo = M.players.length === 2, op = M.players[1 - M.seat], variable = (cfg.games.find(g => g.id === M.game) || {}).variable;
+  $('#app').innerHTML = head() + `<div class="mtop"><div><b>${esc(M.gameName)}</b><div class="mut small">${duo ? `gegen ${esc(op.name)}${op.bot ? ' · Demo-Bot' : ''}` : `${M.players.length} Spieler${M.players.some(p => p.bot) ? ' · ' + M.players.filter(p => p.bot).length + ' Demo-Bots' : ''}`}</div></div><div class="pot" style="margin:0">${variable ? 'Höchstens ' + eur(M.stake) : 'Pot ' + eur(pot)}</div></div>
     <div class="msg" id="msg"></div><div id="board"></div><br><button class="btn g" id="rs">Aufgeben</button>`;
   bindHead(); $('#rs').onclick = () => confirm('Wirklich aufgeben? Dein Einsatz ist dann weg.') && send({ t: 'resign' });
-  if (M.game === 'bomb') bombSetup(); else if (M.game === 'sumo') sumoSetup();
+  if (M.game === 'bomb') bombSetup(); else if (M.game === 'sumo') sumoSetup(); else if (LIVE[M.game]) LIVE[M.game].setup();
   renderMulti();
 }
 function stopMulti() { cancelAnimationFrame(MX.raf); MX.raf = 0; }
-function renderMulti(ev) { if (!M || !$('#board')) return; if (M.game === 'bomb') bombRender(ev); else if (M.game === 'sumo') sumoRender(ev); }
+function renderMulti(ev) { if (!M || !$('#board')) return; if (M.game === 'bomb') bombRender(ev); else if (M.game === 'sumo') sumoRender(ev); else if (LIVE[M.game]) LIVE[M.game].render(ev); }
 
 // ---------- Bombe weitergeben ----------
 const SEATCOL = ['#3b8bff', '#ff6b7d', '#b48cff', '#ff9f4d', '#3ddc84', '#c9d6e3'];

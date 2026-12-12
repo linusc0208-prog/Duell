@@ -90,6 +90,20 @@ const settleN = (matchId, players, winnerId) => money(async t => {
   return { fee };
 });
 
+// Abrechnung mit festen Auszahlungen pro Spieler (für Spiele, bei denen der Betrag vom Verlauf abhängt,
+// z. B. „Trau dich“ oder „Wer nimmt den Pot?“). Was im Treuhandkonto übrig bleibt, ist die Gebühr.
+const settlePayouts = (matchId, players, payouts) => money(async t => {
+  const pot = await sumOf(t, ESC(matchId));
+  const pay = players.map((pl, i) => Math.max(0, Math.round(payouts[i] || 0)));
+  const sum = pay.reduce((a, b) => a + b, 0);
+  if (sum > pot) throw new Error('Auszahlung größer als Pot');
+  const fee = pot - sum;
+  if (pot > 0) await book(t, [{ account: ESC(matchId), amount: -pot, type: 'payout' }, ...players.map((pl, i) => ({ account: U(pl.id), amount: pay[i], type: 'payout' })), { account: FEES, amount: fee, type: 'fee' }],
+    { match_id: matchId, note: 'Abrechnung nach Spielverlauf' });
+  for (const pl of players) if (pl.bot) { const b = await sumOf(t, U(pl.id)); if (b) await book(t, [{ account: U(pl.id), amount: -b, type: 'bot_sweep' }, { account: HOUSE, amount: b, type: 'bot_sweep' }], { match_id: matchId, note: 'Demo-Bot zurück ins Hauskonto' }); }
+  return { fee };
+});
+
 // ---------- Einzahlungen ----------
 const depositedThisMonth = userId => val(`SELECT COALESCE(SUM(amount),0)::int s FROM payments
   WHERE user_id=$1 AND kind='deposit' AND status='succeeded' AND created_at >= date_trunc('month', now())`, userId);
@@ -141,4 +155,4 @@ async function audit() {
   return { ok: total === 0 && !negative.length && !openEscrow.length, total, negative, openEscrow };
 }
 
-module.exports = { HOUSE, FEES, lockStakes, settle, lockStakesN, settleN, balance, balanceOf, checkDeposit, creditDeposit, requestWithdrawal, decideWithdrawal, adminAdjust, audit, depositedThisMonth };
+module.exports = { HOUSE, FEES, lockStakes, settle, lockStakesN, settleN, settlePayouts, balance, balanceOf, checkDeposit, creditDeposit, requestWithdrawal, decideWithdrawal, adminAdjust, audit, depositedThisMonth };

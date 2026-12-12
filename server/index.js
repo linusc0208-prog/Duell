@@ -37,7 +37,7 @@ const where = () => { const w = [], p = []; return { add(cond, v) { p.push(v); w
 
 // Für den Hoster: zeigt, dass der Server läuft
 app.get('/healthz', (req, res) => res.type('text').send('ok'));
-app.get('/api/config', wrap(() => { const s = settings(); return { stakes: s.stakes, games: s.games.map(g => ({ id: g, name: GAMES[g]?.name, multi: !!GAMES[g]?.realtime, max: GAMES[g]?.maxPlayers || 2 })).filter(g => g.name), bot_fill: s.bot_fill, bot_fill_seconds: s.bot_fill_seconds, maintenance: s.maintenance, min_deposit: s.min_deposit, max_deposit: s.max_deposit, online: mm.snapshot().online }; }));
+app.get('/api/config', wrap(() => { const s = settings(); return { stakes: s.stakes, games: s.games.map(g => ({ id: g, name: GAMES[g]?.name, multi: !!GAMES[g]?.realtime && GAMES[g].maxPlayers > 2, live: !!GAMES[g]?.realtime, variable: !!GAMES[g]?.variable, max: GAMES[g]?.maxPlayers || 2 })).filter(g => g.name), bot_fill: s.bot_fill, bot_fill_seconds: s.bot_fill_seconds, maintenance: s.maintenance, min_deposit: s.min_deposit, max_deposit: s.max_deposit, online: mm.snapshot().online }; }));
 app.post('/api/register', wrap(async req => { throttle('reg:' + ip(req)); return { token: await auth.register(req.body, ip(req)) }; }));
 app.post('/api/login', wrap(async req => { throttle('login:' + ip(req)); return { token: await auth.login(req.body, ip(req)) }; }));
 app.post('/api/logout', player, wrap(req => auth.logout(bearer(req)).then(() => ({ ok: true }))));
@@ -244,7 +244,7 @@ setInterval(() => wss.clients.forEach(ws => { if (ws.isAlive === false) return w
 wss.on('connection', ws => { ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; }); });
 
 // Erst Datenbank vorbereiten, dann verwaiste Duelle abrechnen, dann Anfragen annehmen
-const ready = init().then(() => mm.recoverOnBoot());
+const ready = init(Object.keys(GAMES)).then(() => mm.recoverOnBoot());
 if (require.main === module) ready.then(() => server.listen(PORT, () => console.log(`Duell läuft auf http://localhost:${PORT}  ·  Admin: http://localhost:${PORT}/admin`)))
   .catch(e => { console.error('Start fehlgeschlagen – Datenbank nicht erreichbar?', e.message); process.exit(1); });
 module.exports = { server, app, ready, setAdminPassword: p => { ADMIN_PASSWORD = p; } };

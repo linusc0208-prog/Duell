@@ -147,7 +147,8 @@ CREATE TABLE IF NOT EXISTS admin_log (
 const DEFAULTS = {
   fee_pct: '2',                         // Gebühr in % vom Pot
   stakes: '50,100,200,500,1000',        // Einsätze in Cent
-  games: 'connect4,ttt,word,bomb,sumo', // aktive Online-Spiele
+  games: 'connect4,ttt,word,bomb,sumo,nerve,foo,dare', // aktive Online-Spiele
+  games_known: '',                      // intern: welche Spiele der Server schon kennt (neue werden automatisch aktiviert)
   bot_fill: '1',                        // DEMO: Gruppen nach Wartezeit mit Bots auffüllen (bei Echtgeld AUS!)
   bot_fill_seconds: '5',
   maintenance: '0',
@@ -159,11 +160,17 @@ const DEFAULTS = {
 };
 let cache = { ...DEFAULTS };
 
-async function init() {
+async function init(allGames = []) {
   await connect();
   for (const stmt of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await q(stmt);
   for (const [k, v] of Object.entries(DEFAULTS)) await q('INSERT INTO settings(key,value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING', k, v);
   await reloadSettings();
+  // Neue Spiele aus einem Update automatisch freischalten – im Admin abgeschaltete bleiben aus
+  const BEFORE = 'connect4,ttt,word,bomb,sumo'; // Spiele, die es vor dieser Regel schon gab
+  const known = (cache.games_known || BEFORE).split(','), active = cache.games.split(',').filter(Boolean);
+  const fresh = allGames.filter(g => !known.includes(g) && !active.includes(g));
+  if (fresh.length) await setSetting('games', [...active, ...fresh].join(','));
+  await setSetting('games_known', [...new Set([...known, ...allGames])].join(','));
   console.log('Datenbank:', kind);
 }
 async function reloadSettings() { const o = { ...DEFAULTS }; for (const r of await q('SELECT key,value FROM settings')) o[r.key] = r.value; cache = o; }

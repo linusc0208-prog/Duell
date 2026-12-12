@@ -58,6 +58,20 @@ Die App ist ein einzelner Node-Prozess mit einer PostgreSQL-Datenbank. Am einfac
 
 Wichtig: Nur **eine** Instanz laufen lassen. Warteschlangen und laufende Duelle liegen im Speicher des Prozesses. Für mehrere Server später Redis einbauen.
 
+## Online-Spiele
+
+| Art | Spiele | Datei |
+|---|---|---|
+| Zug um Zug | Vier gewinnt, Tic-Tac-Toe, Wort-Duell | `server/games/connect4.js`, `ttt.js`, `word.js` |
+| Nerven (2 Spieler, Echtzeit) | Nerven-Crash, Wer nimmt den Pot?, Trau dich | `nerve.js`, `foo.js`, `dare.js` |
+| Augenmaß und Timing (Runden) | Stoppuhr, Genau die Mitte, Farbgedächtnis, Schätz-Duell, Perfekter Kreis, Bauchgefühl | `augen.js` (Baukasten: `rounds.js`) |
+| Mini-Spiele | Chaos-Duell | `chaos.js` |
+| Mehrspieler | Bombe weitergeben, Sumo-Ring (bis 6), Schlangen-Arena, Loch-Arena (bis 8) | `bomb.js`, `sumo.js`, `arena.js` |
+
+Bei „Trau dich“, „Wer nimmt den Pot?“ und den Arenen hängt der Gewinn vom Spielverlauf ab. Der gewählte Einsatz ist dort der Höchstbetrag, den man verlieren kann; abgerechnet wird über `payouts()` im jeweiligen Spiel.
+Neue Spiele werden nach einem Update automatisch freigeschaltet (Einstellung `games_known`); im Admin abgeschaltete bleiben aus.
+Hinweis: Bei Chaos-Duell, Perfekter Kreis und dem Takt in „Bauchgefühl“ meldet das Handy das Ergebnis selbst. Vor Echtgeld absichern oder abschalten.
+
 ## Was drin ist
 
 | Bereich | Umsetzung |

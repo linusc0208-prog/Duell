@@ -130,7 +130,7 @@ function arm(L) {
 async function move(uid, data) {
   const L = live.get(userMatch.get(uid));
   if (!L || L.ended) return;
-  if (L.multi) { const r = L.G.input(L.state, L.seatOf[uid], data || {}); if (r && r.error) send(uid, { t: 'move_error', msg: r.error, soft: true }); else if (!(data && data.mx != null && data.charge == null)) L.moves.push({ ms: Date.now() - L.t0, seat: L.seatOf[uid] + 1, data }); return; }
+  if (L.multi) { const r = L.G.input(L.state, L.seatOf[uid], data || {}); if (r && r.end !== undefined) { L.moves.push({ ms: Date.now() - L.t0, seat: L.seatOf[uid] + 1, data }); return finishMulti(L, r.end, r.reason || 'Ende'); } if (r && r.error) send(uid, { t: 'move_error', msg: r.error, soft: true }); else if (!(data && (data.mx != null || data.tilt != null) && data.charge == null)) L.moves.push({ ms: Date.now() - L.t0, seat: L.seatOf[uid] + 1, data }); return; }
   const seat = L.seats[1] === uid ? 1 : 2;
   const r = L.G.move(L.state, seat, data || {});
   if (r.error) return send(uid, { t: 'move_error', msg: r.error, soft: !!r.soft });
@@ -157,7 +157,7 @@ function disconnected(L, uid) {
   }, sec * 1000);
 }
 async function reconnect(L, uid) {
-  if (L.multi) { clearTimeout(L.dc.all); L.gone.delete(uid); return sendMultiStart(L, uid, true); }
+  if (L.multi) { clearTimeout(L.dc.all); L.gone.delete(uid); if (L.G.resync) L.G.resync(L.state, L.seatOf[uid]); return sendMultiStart(L, uid, true); }
   const seat = L.seats[1] === uid ? 1 : 2;
   clearTimeout(L.dc[seat]); delete L.dc[seat];
   const o = await name(L.seats[3 - seat]);
@@ -287,12 +287,12 @@ async function startMulti(game, stake, humans) {
     const now = Date.now(), dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
     let r; try { r = G.tick(L.state, dt); } catch (e) { console.error('Spielfehler', e); return bg(finishMulti(L, 'aborted', 'Serverfehler')); }
     L.n++;
-    if (r && r.end !== undefined) return bg(finishMulti(L, r.end, 'Letzter übrig'));
+    if (r && r.end !== undefined) return bg(finishMulti(L, r.end, r.reason || 'Letzter übrig'));
     // Ausgeschiedene Menschen sofort informieren und freigeben – ihr Ergebnis (Einsatz verloren) steht fest
     const seats = L.state.P || L.state.E;
     for (const uid of L.humans) { const sp = seats[L.seatOf[uid]]; if (sp && !sp.in && !L.notified.has(uid)) { L.notified.add(uid); userMatch.delete(uid);
-      const st = G.view(L.state, L.seatOf[uid]), reason = `Du bist raus – Platz ${sp.place || '?'} von ${L.players.length}`;
-      bg(bal(uid).then(b => send(uid, { t: 'end', result: 'lose', early: true, reason, net: -L.stake, state: st, balance: b }))); } }
+      const st = G.view(L.state, L.seatOf[uid]), info = G.early ? G.early(L.state, L.seatOf[uid], L.stake, settings().fee_pct) : { result: 'lose', net: -L.stake, reason: `Du bist raus – Platz ${sp.place || '?'} von ${L.players.length}` };
+      bg(bal(uid).then(b => send(uid, { t: 'end', result: info.result, early: true, reason: info.reason, net: info.net, state: st, balance: b }))); } }
     if (L.n % G.sendEvery === 0 || (r && (r.event || (r.events && r.events.length)))) for (const uid of L.humans) if (!L.notified.has(uid)) send(uid, { t: 'state', state: G.view(L.state, L.seatOf[uid]), ev: r && (r.event || r.events) });
   }, 1000 / G.tickHz);
 }
@@ -303,7 +303,9 @@ async function sendMultiStart(L, uid, resumed) {
 async function finishMulti(L, endSeat, reason) {
   if (L.ended) return; L.ended = true; clearInterval(L.timer); clearTimeout(L.dc.all);
   const winner = endSeat === 'aborted' ? 'aborted' : endSeat == null ? null : L.players[endSeat].id;
-  const { fee } = await wallet.settleN(L.id, L.players, winner);
+  // Spiele mit Beträgen nach Spielverlauf liefern die Auszahlungen selbst (in Cent, Summe ≤ Pot)
+  const payouts = winner !== 'aborted' && L.G.payouts ? L.G.payouts(L.state, L.stake, settings().fee_pct) : null;
+  const { fee } = payouts ? await wallet.settlePayouts(L.id, L.players, payouts) : await wallet.settleN(L.id, L.players, winner);
   const status = winner === 'aborted' ? 'aborted' : 'finished', result = winner === 'aborted' ? 'aborted' : winner == null ? 'draw' : 'p' + (endSeat + 1);
   await dbq(`UPDATE matches SET status=$1, result=$2, winner=$3, reason=$4, fee=$5, moves=$6, ended_at=now() WHERE id=$7`, status, result, typeof winner === 'number' ? winner : null, reason, fee, JSON.stringify(L.moves.slice(0, 2000)), L.id);
   const places = (L.state.P || L.state.E || []).map(p => p.place);
@@ -311,9 +313,11 @@ async function finishMulti(L, endSeat, reason) {
   live.delete(L.id); for (const p of L.players) if (userMatch.get(p.id) === L.id) userMatch.delete(p.id);
   for (const uid of L.humans) {
     if (L.notified.has(uid)) continue;
-    const out = winner === 'aborted' ? 'aborted' : winner == null ? 'draw' : uid === winner ? 'win' : 'lose';
+    let out = winner === 'aborted' ? 'aborted' : winner == null ? 'draw' : uid === winner ? 'win' : 'lose';
     const got = await val(`SELECT COALESCE(SUM(amount),0)::int s FROM ledger WHERE match_id=$1 AND account=$2`, L.id, 'user:' + uid);
-    send(uid, { t: 'end', result: out, reason: winner && winner !== 'aborted' ? (uid === winner ? 'Du bist als Letzter übrig' : `${L.players.find(p => p.id === winner).name} ist als Letzter übrig`) : reason, net: got, state: L.G.view(L.state, L.seatOf[uid]), balance: await bal(uid) });
+    if (payouts && out !== 'aborted') out = got > 0 ? 'win' : got < 0 ? 'lose' : 'draw'; // bei Beträgen nach Spielverlauf zählt das Geld
+    const txt = L.state.endText && L.state.endText[L.seatOf[uid]];
+    send(uid, { t: 'end', result: out, reason: txt || (winner && winner !== 'aborted' ? (uid === winner ? 'Du bist als Letzter übrig' : `${L.players.find(p => p.id === winner).name} ist als Letzter übrig`) : reason), net: got, state: L.G.view(L.state, L.seatOf[uid]), balance: await bal(uid) });
   }
 }
 

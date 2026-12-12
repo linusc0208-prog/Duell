@@ -54,7 +54,7 @@ function onMsg(m) {
   else if (m.t === 'queue_timeout' || m.t === 'left') { toast(m.msg || 'Suche beendet'); lobby(); }
   else if (m.t === 'match') { M = { ...m, deadline: null }; setBal(m.balance); if (!m.resumed) toast(m.multi ? `${m.players.length} Spieler – los geht’s!` : 'Gegner gefunden: ' + m.opponent.name); m.multi ? multiView() : (gameView(), tickReset()); }
   else if (m.t === 'state') { if (!M) return; if (M.multi) { M.prev = M.state; M.prevAt = M.at || performance.now(); M.state = m.state; M.at = performance.now(); return renderMulti(m.ev); } if (M.game === 'word' && m.state.rows.length > M.state.rows.length) wcur = ''; M.state = m.state; renderGame(); tickReset(); }
-  else if (m.t === 'move_error') { if (m.soft) { const r = document.querySelector('.wr.cur'); if (r) { r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake'); } } toast(m.msg, true); }
+  else if (m.t === 'move_error') { if (M && M.game === 'circle' && typeof RG !== 'undefined') RG.circle.retry && RG.circle.retry(); if (m.soft) { const r = document.querySelector('.wr.cur'); if (r) { r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake'); } } toast(m.msg, true); }
   else if (m.t === 'end') { if (!M) return; M.state = m.state; M.ended = true; if (M.multi) { stopMulti(); renderMulti(); } else renderGame(); clearInterval(clock); setBal(m.balance); endView(m); }
   else if (m.t === 'info') toast(m.msg);
   else if (m.t === 'error') { toast(m.msg, true); if (m.code === 'auth') logout(); else if (view === 'wait') lobby(); }
@@ -75,8 +75,8 @@ async function lobby() {
   try { const [r, c] = await Promise.all([api('/api/me'), api('/api/config')]); me = r.user; stats = r.stats; cfg = c; setBal(r.balance); if (view === 'lobby') draw(); } catch (e) {}
 }
 // Alle Kacheln: Online-Spiele zuerst, danach die Übungsspiele gegen den Computer
-const allTiles = () => [...cfg.games.map(g => ({ id: g.id, online: true, multi: g.multi, max: g.max, ...(TILES[g.id] || { name: g.name, cat: 'Online', dur: '', bg: '#18232f', art: '' }), name: g.name })),
-  ...OFFLINE.filter(id => TILES[id]).map(id => ({ id, online: false, ...TILES[id] }))];
+const allTiles = () => [...cfg.games.map(g => ({ id: g.id, online: true, multi: g.multi, variable: g.variable, max: g.max, ...(TILES[g.id] || { name: g.name, cat: 'Online', dur: '', bg: '#18232f', art: '' }), name: g.name })),
+  ...OFFLINE.filter(id => TILES[id] && !cfg.games.some(g => g.id === id)).map(id => ({ id, online: false, ...TILES[id] }))];
 function draw() {
   const tiles = allTiles();
   if (!tiles.some(t => t.id === sel.game)) sel.game = tiles[0]?.id;
@@ -86,7 +86,7 @@ function draw() {
   if (!cats.includes(tab)) tab = 'Online';
   const shown = tiles.filter(t => tab === 'Alle' || (tab === 'Online' ? t.online : tab === 'Üben' ? !t.online : t.cat === tab));
   const st = stats || { games: 0, wins: 0, losses: 0, net: 0 }, [lg, lc] = LEAGUE(me.elo || 1000);
-  const pot = cur.online ? (cur.multi ? `Pot bis ${eur(sel.stake * cur.max)}` : `Pot ${eur(sel.stake * 2)}`) : 'Spielgeld · zählt nicht';
+  const pot = cur.online ? (cur.variable ? `Höchstens ${eur(sel.stake)} im Spiel` : cur.multi ? `Pot bis ${eur(sel.stake * cur.max)}` : `Pot ${eur(sel.stake * 2)}`) : 'Spielgeld · zählt nicht';
   const goTxt = !cur.online ? 'Gegen Computer üben' : blocked ? 'Konto gesperrt' : cfg.maintenance ? 'Wartungsmodus' : balance < sel.stake ? 'Zu wenig Guthaben – erst einzahlen' : cur.multi ? 'Mitspieler suchen' : 'Gegner suchen';
   document.body.classList.add('lob'); $('#app').className = 'wrap wide';
   $('#app').innerHTML = head() + `
