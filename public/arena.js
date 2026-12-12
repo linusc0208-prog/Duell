@@ -33,14 +33,11 @@ const ARENA = {
     J.onpointerdown = e => { e.preventDefault(); try { J.setPointerCapture(e.pointerId); } catch {} J.classList.add('on'); setJ(e); };
     J.onpointermove = e => { if (J.classList.contains('on')) setJ(e); };
     J.onpointerup = J.onpointercancel = () => { J.classList.remove('on'); K.style.transform = ''; };
-    const keyDir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-    this.kd = e => { if (keyDir[e.key]) { e.preventDefault(); send({ t: 'move', data: { mx: keyDir[e.key][0], my: keyDir[e.key][1] } }); } if (e.key === ' ' && SNK) { e.preventDefault(); send({ t: 'move', data: { boost: e.type === 'keydown' } }); } };
-    addEventListener('keydown', this.kd); addEventListener('keyup', this.kd);
     const B = $('#aboost'); if (B) { B.onpointerdown = e => { e.preventDefault(); send({ t: 'move', data: { boost: true } }); }; ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => B.addEventListener(ev, () => send({ t: 'move', data: { boost: false } }))); }
     const C = $('#acash'); this.hold = 0; this.holding = false; this.cashed = false;
     C.onpointerdown = e => { e.preventDefault(); this.holding = true; }; ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => C.addEventListener(ev, () => { this.holding = false; }));
     const cv = $('#ac'), c = cv.getContext('2d'); this.lastF = performance.now();
-    const loop = () => { MX.raf = requestAnimationFrame(loop); if (!$('#ac')) { removeEventListener('keydown', this.kd); removeEventListener('keyup', this.kd); return; } this.frame(cv, c); }; loop();
+    const loop = () => { MX.raf = requestAnimationFrame(loop); if (!$('#ac')) return; this.frame(cv, c); }; loop();
   },
   render() { this.apply(M.state); },
   apply(s) {

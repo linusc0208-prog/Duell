@@ -10,9 +10,10 @@ function multiView() {
   bindHead(); $('#rs').onclick = () => confirm('Wirklich aufgeben? Dein Einsatz ist dann weg.') && send({ t: 'resign' });
   gameLayout(); $('#board').classList.toggle('full', ['bomb', 'sumo', 'snakeio', 'holeio'].includes(M.game));
   if (M.game === 'bomb') bombSetup(); else if (M.game === 'sumo') sumoSetup(); else if (LIVE[M.game]) LIVE[M.game].setup();
+  KB.attach(M.game);
   renderMulti();
 }
-function stopMulti() { cancelAnimationFrame(MX.raf); MX.raf = 0; }
+function stopMulti() { cancelAnimationFrame(MX.raf); MX.raf = 0; KB.detach(); }
 function renderMulti(ev) { if (!M || !$('#board')) return; if (M.game === 'bomb') bombRender(ev); else if (M.game === 'sumo') sumoRender(ev); else if (LIVE[M.game]) LIVE[M.game].render(ev); }
 
 // ---------- Bombe weitergeben ----------
